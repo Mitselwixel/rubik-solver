@@ -1,0 +1,113 @@
+# Cube Six — build log
+
+Built 29 Nov 2026 for make.fun bounty `rubiks-cube-solver-01-run-20261129`
+($175, closes 2 Dec 2026 19.00 WIB; scored set drawn from drand round
+34470012 after the deadline). Entry directory:
+`~/workspace/make-fun/entries/rubik-solver/`. Status: READY TO SUBMIT
+(local repo only — no push, no submit, awaiting user approval).
+
+## What was built
+
+A from-scratch two-phase Rubik's Cube solver (Kociemba's published
+algorithm, my own implementation — coordinates, move/pruning tables and
+search written by me, not copied from the house baseline or any solver):
+phase 1 to the subgroup H with (twist, slice) and (flip, slice) pruning
+tables, phase 2 inside H with (corner perm, slice perm) and (edge perm,
+slice perm) pruning tables, all tables built at runtime by BFS. The
+answer is the best over six views of the cube: three axes (U/D, F/B, R/L
+as "up", via whole-cube facelet rotation) of the cube and the same three
+of its inverse. Each view is searched with a fixed node budget
+(12,000,000 nodes) and only for something shorter than the best so far.
+Deterministic: node counts, never the wall clock.
+
+## Bugs found and fixed
+
+1. **NEXT2 returned move numbers, used as table indices** — the phase-2
+   move tables are indexed 0..9 into MOVES2, but NEXT2 gave move numbers
+   (0,1,2,4,7,9,10,11,13,16); moves came out permuted and some
+   `undefined`. Fixed: NEXT2 returns indices into MOVES2.
+2. **Slice coordinate's solved state was index 494, not 0** — a plain
+   colex rank puts the solved slice (edges at positions 8–11) at 494, so
+   the pruning BFS measured distance from the wrong state and the solver
+   returned "solutions" that did not solve the cube. Fixed: rank the
+   reversed positions (11 − p), so the solved slice is index 0.
+
+## Verification (all in Node, 29 Nov 2026)
+
+- Cube model vs the kit's `cube.mjs`: 200 random move sequences give
+  identical facelet strings.
+- Coordinate set/get round-trips (twist, flip, slice, permutations):
+  pass. Move tables vs direct cube application: 600 random checks pass.
+- Pruning tables: solved state distance 0, no unreachable states;
+  phase-1 tables max 9, phase-2 tables max 14 / 12.
+- Rotation: rotating the solved cube keeps it solved; solving a rotated
+  cube and mapping the moves back solves the original. Inverse: solving
+  the inverse cube and inverting the answer solves the original.
+- Full practice set, end to end through `main.ts`: **score 728,407**
+  (house baseline two-phase 1.0.0: **564,967**), lengths
+  16, 19, 16, 20, 17, 19, 20, 19, 20, 17, every solution verified to
+  solve its cube. Two runs byte-identical (deterministic). One set takes
+  ~33 seconds here, against the 60-second wall. Repository 36 KiB, far
+  under the 1 MiB cap.
+
+## Budget recalibration (29 Nov 2026, after the 12M choice above)
+
+- 12M/view, re-measured by grade-local (process driver): score **728,407**,
+  per-instance 812.5 / 698.615 / 812.5 / 592 / 908.651 / 634.349 / 592 /
+  698.615 / 712 / 822.837; direct run 32.7 s; grade-local flags
+  `wall_budget_over_half` (bot wall > 30 s of the 60 s budget).
+- 10M/view: NODES_PER_VIEW 12,000,000 → 10,000,000 in main.ts. Grade-local
+  with --worktree: score **728,407** — identical per-instance, flags: none.
+  Direct runs 27.5 s and 26.6 s; the two runs byte-identical, and identical
+  to the 12M outputs as well (same solutions, lengths
+  16, 19, 16, 20, 17, 19, 20, 19, 20, 17). The 10M budget buys ~5 s of
+  wall-clock headroom on the grader with no score cost on the practice set.
+  Committed as an amend — the repo stays at 1 commit.
+
+- Single axis, 20M nodes: plateaued (i001 16, i002 20) — more nodes alone
+  did not shorten answers.
+- 3 axes, 27M/axis: 711,750 in 34.5 s.
+- 3 axes, 15M/axis: 706,888 in 19.1 s.
+- 6 views (3 axes + inverse), 15M/search: 734,101 in 38.1 s.
+- 6 views, 10M/search: 728,407 in 25.0 s.
+- 6 views, 12M/search (chosen): 728,407 in ~31–33 s — same practice
+  score as 10M with headroom for the unseen scored set, and about half
+  the wall so a slower grader machine still finishes.
+
+## What remains before submit (needs user approval)
+
+Push this repo to a public GitHub repo, then submit the bounty with the
+repo URL + commit. Transcript bundle to be made by the top-level agent.
+The scored set is drawn after entries close (2 Dec 19.00 WIB), so the
+practice score is an estimate, not a guarantee.
+
+## Re-verification + improvement attempts (29 Nov 2026, ~21:45 WIB)
+
+Live practice leaderboard (API, 29 Nov 14:43 UTC): 4,815 submissions,
+4,329 ranked entries. Top score 843,270 (many tied); rank 50 = 835,615;
+rank 100 = 828,887; 387 entries score above 728,407; 109 above 828,887.
+Our 728,407 would rank ~346th; 734,101 ~315th. The earlier "rank-50 =
+828,887 / ~271 above" figure was stale/wrong — the bar is higher.
+
+- grade-local (official, process driver, worktree, this VM, Node 24):
+  10M/view re-run: score 728,407, per-instance 812500/698615/812500/
+  592000/908651/634349/592000/698615/712000/822837, flags [], reproduced
+  true, result_sha256 4cb8980fcdfb1ca88b0c033653a533551b7fe01902d7ff18c5ecb65659c7d097,
+  snapshot 1cc8f92e83ef5dcf424a0722090f9320571c391139f6f045b3a773070dc44e6c.
+  Score = 200 + 800*(par/moves)^2 per instance; par 14-16, our lengths
+  16,19,16,20,17,19,20,19,20,17 (mean 18.3). Rank 50 needs mean points
+  835.6, i.e. mean length ~16.6 — about 17 moves shorter in total.
+- Experiment A, 15M/view, 6 views: 734,101 in 40.7 s (i002 19->18).
+  Adopted (amended into the 1 commit below).
+- Experiment B, 12 views (all 6 faces as up) x 5M/view: 715,552 in
+  31.4 s — WORSE (i003 16->18). Extra views do not pay at low budget.
+- Experiment C, window-replacement polisher (replace any window of
+  3-6 moves by a shorter sequence with identical net effect, to a
+  fixpoint): 0 moves saved on the 15M solutions. The solutions are
+  locally optimal; shortening needs a stronger search, not cleanup.
+- What would close the 101,514 gap: a ~10x faster search (WASM
+  two-phase, as the top entries use) or a near-optimal solver — a
+  multi-day rewrite, not realistic before the 2 Dec 19:00 WIB close.
+  Verdict: NOT in the prize zone; do not submit as a prize bet.
+  The 15M commit below is the best measured version, kept for the
+  record / in case the user still wants it entered.
