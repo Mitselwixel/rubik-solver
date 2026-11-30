@@ -235,8 +235,10 @@ function bfs(size, moves, next, table) {
   return table;
 }
 
+export const PROF = { initMs: 0, p1nodes: 0, p2nodes: 0, sp2calls: 0, sp2ms: 0, p1ms: 0 };
 export function initTables() {
   if (T.ready) return T;
+  const _t0 = Date.now();
   const all18 = Array.from({ length: 18 }, (_, m) => m);
   // Phase-1 move tables (all 18 moves).
   T.twist = buildMoveTable(N_TWIST, (c, i) => twistSet(c.co, i), (c) => twistIdx(c.co), all18);
@@ -268,7 +270,36 @@ export function initTables() {
     const e = (idx / N_SP) | 0; const s = idx % N_SP;
     return T.ep[e * 10 + k] * N_SP + T.sp[s * 10 + k];
   }, T.p2e);
+  // Phase-1 pruning table (twist, flip): bounds the joint orientation
+  // distance, which the slice-paired tables can under-estimate.
+  const N_TF = N_TWIST * N_FLIP;
+  T.p1tf = new Uint8Array(N_TF);
+  T.p1tf.fill(255);
+  T.p1tf[0] = 0;
+  {
+    const q = new Int32Array(N_TF);
+    let head = 0, tail = 0;
+    q[tail++] = 0;
+    let done = 1;
+    while (head < tail) {
+      const idx = q[head++];
+      const d = T.p1tf[idx];
+      const t = (idx / N_FLIP) | 0, f = idx % N_FLIP;
+      const tb = t * 18, fb = f * 18;
+      for (let k = 0; k < 18; k++) {
+        const nb = T.twist[tb + k] * N_FLIP + T.flip[fb + k];
+        if (T.p1tf[nb] === 255) {
+          T.p1tf[nb] = d + 1;
+          q[tail++] = nb;
+          if (++done === N_TF) break;
+        }
+      }
+      if (done === N_TF) break;
+    }
+    PROF.tfStates = done;
+  }
   T.ready = true;
+  PROF.initMs = Date.now() - _t0;
   return T;
 }
 
@@ -422,7 +453,7 @@ const NEXT2 = Array.from({ length: 7 }, (_, last) =>
   // tables are indexed by k, and the move itself is MOVES2[k].
   MOVES2.map((m, k) => k).filter((k) => last === 6 || (((MOVES2[k] / 3) | 0) !== last && ((MOVES2[k] / 3) | 0) !== last - 3)));
 
-const h1 = (t, f, s) => Math.max(T.p1t[t * N_SLICE + s], T.p1f[f * N_SLICE + s]);
+const h1 = (t, f, s) => Math.max(T.p1t[t * N_SLICE + s], T.p1f[f * N_SLICE + s], T.p1tf[t * N_FLIP + f]);
 const h2 = (c, e, s) => Math.max(T.p2c[c * N_SP + s], T.p2e[e * N_SP + s]);
 
 /**
@@ -441,6 +472,7 @@ export function solve(cube, { maxLength = 22, nodes = Infinity } = {}) {
   const work = new Cube();
 
   function phase2(depth, d1, togo, cp, ep, sp, last) {
+    PROF.p2nodes++;
     if (++spent > nodes) { stop = true; return false; }
     if (togo === 0) return h2(cp, ep, sp) === 0;
     if (h2(cp, ep, sp) > togo) return false;
@@ -454,6 +486,8 @@ export function solve(cube, { maxLength = 22, nodes = Infinity } = {}) {
   }
 
   function startPhase2(d1) {
+    const _s0 = Date.now();
+    PROF.sp2calls++;
     work.cp = cube.cp.slice(); work.co = cube.co.slice(); work.ep = cube.ep.slice(); work.eo = cube.eo.slice();
     for (let i = 0; i < d1; i++) work.turn(path[i]);
     const cp = permIdx(work.cp);
@@ -467,24 +501,27 @@ export function solve(cube, { maxLength = 22, nodes = Infinity } = {}) {
         bestLen = d1 + d2;
         return;
       }
-      if (stop) return;
+      if (stop) { PROF.sp2ms += Date.now() - _s0; return; }
     }
+    PROF.sp2ms += Date.now() - _s0;
   }
 
-  function phase1(depth, togo, t, f, s, last) {
+  function phase1(depth, togo, t, f, s, last, h) {
+    PROF.p1nodes++;
     if (++spent > nodes) { stop = true; return; }
     if (togo === 0) {
-      if (h1(t, f, s) === 0 && (depth === 0 || !IS_P2[path[depth - 1]])) startPhase2(depth);
+      if (h === 0 && (depth === 0 || !IS_P2[path[depth - 1]])) startPhase2(depth);
       return;
     }
-    if (h1(t, f, s) > togo) return;
+    if (h > togo) return;
     for (const m of NEXT[last]) {
+      const nt = T.twist[t * 18 + m], nf = T.flip[f * 18 + m], ns = T.slice[s * 18 + m];
       path[depth] = m;
-      phase1(depth + 1, togo - 1, T.twist[t * 18 + m], T.flip[f * 18 + m], T.slice[s * 18 + m], (m / 3) | 0);
+      phase1(depth + 1, togo - 1, nt, nf, ns, (m / 3) | 0, h1(nt, nf, ns));
       if (stop) return;
     }
   }
 
-  for (let d1 = 0; d1 < bestLen && !stop; d1++) phase1(0, d1, t0, f0, s0, 6);
+  for (let d1 = 0; d1 < bestLen && !stop; d1++) phase1(0, d1, t0, f0, s0, 6, h1(t0, f0, s0));
   return { moves: best, nodes: Math.min(spent, nodes) };
 }

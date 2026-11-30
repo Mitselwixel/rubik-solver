@@ -15,15 +15,13 @@ import { join } from 'node:path';
 import { Cube, moveName, solveBest } from './solver.mjs';
 
 // Nodes per view (six views per cube: three axes, direct and inverse).
-// Calibrated on the practice set: about 41 seconds for a set of ten on
-// this machine, against the 60-second wall, and a practice score of
-// 734,101 against the house baseline's 564,967. (10M scored 728,407 in
-// ~28 s; 15M buys one more move on i002, 19 -> 18. 12 views x 5M scored
-// worse, 715,552; a window-replacement polisher saved 0 moves, so the
-// solutions are locally optimal up to length-6 windows. Rank-50 on the
-// live practice leaderboard is 835,615, so this entry is still ~101k
-// below the prize zone -- see BUILD_LOG; do not submit as a prize bet.)
-const NODES_PER_VIEW = 15_000_000;
+// Calibrated on the practice set: with the (twist,flip) pruning table and
+// threaded h1 in solver.mjs, 12M/view scores 749,299 in ~46 s for a set
+// of ten on this machine, against the 60-second wall (15M buys nothing
+// more, same 749,299 in ~56 s — too close to the wall). Rank-50 on the
+// live practice leaderboard is 835,615, so this entry is still ~86k
+// below the prize zone -- see BUILD_LOG; do not submit as a prize bet.
+const NODES_PER_VIEW = 12_000_000;
 
 const I = process.env.MAKEFUN_INPUT_DIR ?? '/input';
 const O = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';

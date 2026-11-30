@@ -111,3 +111,27 @@ Our 728,407 would rank ~346th; 734,101 ~315th. The earlier "rank-50 =
   Verdict: NOT in the prize zone; do not submit as a prize bet.
   The 15M commit below is the best measured version, kept for the
   record / in case the user still wants it entered.
+
+## tf2 variant applied (30 Nov 2026, ~09:20 WIB, at the owner's choice)
+
+The rescue worker's best variant (/tmp/solver-tf2.mjs, (twist,flip)
+pruning table + h1 threading) was applied to the repo: solver.mjs
+replaced wholesale, main.ts NODES_PER_VIEW 15M -> 12M (12M is the
+verified config; 15M scores the same 749,299 but takes ~56 s, too
+close to the 60 s wall).
+
+Verification (official grade-local, process driver, --worktree, this
+VM, Node 24):
+- score **749,299** (per-instance 812500/822837/812500/634349/908651/
+  634349/634349/698615/712000/822837), answered 10/10, passed 1,
+  L1 regrade reproduced byte for byte (deterministic), solutions
+  16, 17, 16, 19, 17, 19, 19, 19, 20, 17 (total 179, mean 17.9).
+- Direct run through main.ts: **46.7 s** for the set, under the
+  60 s wall (flag wall_budget_over_half: wall > 30 s, informational
+  only — the same flag fired for the earlier 12M version).
+- A first grade-local run without --worktree graded the old commit
+  (734,101) — the flag is what caught it; the --worktree re-run is
+  the real 749,299 above.
+- Still ~86k below rank-50 (835,615): entered at the owner's choice
+  as a free ticket, not as a prize bet. Bundle is optional for this
+  competition, so the submit will be the no-bundle path.
