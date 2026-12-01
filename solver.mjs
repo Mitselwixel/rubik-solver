@@ -199,7 +199,7 @@ for (const m of MOVES2) IS_P2[m] = 1;
 const T = { ready: false };
 
 function buildMoveTable(size, setCoord, getCoord, moves) {
-  const table = new Int32Array(size * moves.length);
+  const table = new Uint16Array(size * moves.length);
   const cube = new Cube();
   for (let i = 0; i < size; i++) {
     setCoord(cube, i);
@@ -469,6 +469,7 @@ export function solve(cube, { maxLength = 22, nodes = Infinity } = {}) {
   let bestLen = maxLength + 1;
   let spent = 0;
   let stop = false;
+  let p1n = 0;
   const work = new Cube();
 
   function phase2(depth, d1, togo, cp, ep, sp, last) {
@@ -506,22 +507,115 @@ export function solve(cube, { maxLength = 22, nodes = Infinity } = {}) {
     PROF.sp2ms += Date.now() - _s0;
   }
 
-  function phase1(depth, togo, t, f, s, last, h) {
-    PROF.p1nodes++;
+  // Iterative phase-1 DFS with an explicit stack: identical search order
+  // and node counting to the recursive version, without a function call
+  // per node. Frame fields live in parallel typed arrays (depth <= 63).
+  const stT = new Int32Array(64), stF = new Int32Array(64), stS = new Int32Array(64);
+  const stLast = new Int32Array(64), stH = new Int32Array(64), stTogo = new Int32Array(64);
+  const stI = new Int32Array(64), stDepth = new Int32Array(64);
+  // Root frame's children, sorted by h ascending (counting sort, stable in
+  // NEXT order within equal h): low-h first-move subtrees yield more
+  // phase-1 leaves per node, so the budget reaches more leaves.
+  const rChM = new Int32Array(18), rChT = new Int32Array(18), rChF = new Int32Array(18);
+  const rChS = new Int32Array(18), rChH = new Int32Array(18);
+  let rChN = 0, rChI = 0;
+  function phase1(d1) {
+    let sp = 0;
+    stT[0] = t0; stF[0] = f0; stS[0] = s0; stLast[0] = 6;
+    const h0 = h1(t0, f0, s0);
+    stH[0] = h0; stTogo[0] = d1; stI[0] = 0; stDepth[0] = 0;
+    p1n++;
     if (++spent > nodes) { stop = true; return; }
-    if (togo === 0) {
-      if (h === 0 && (depth === 0 || !IS_P2[path[depth - 1]])) startPhase2(depth);
-      return;
+    // Expand the root's children once, sorted by h ascending.
+    rChN = 0; rChI = 0;
+    if (d1 > 0 && h0 <= d1) {
+      const tb = t0 * 18, fb = f0 * 18, sb = s0 * 18, ntogo = d1 - 1;
+      const moves = NEXT[6];
+      const cnt = new Int32Array(24);
+      const tmpM = new Int32Array(18), tmpT = new Int32Array(18), tmpF = new Int32Array(18), tmpS = new Int32Array(18), tmpH = new Int32Array(18);
+      let n = 0;
+      for (let i = 0; i < moves.length; i++) {
+        const m = moves[i];
+        const nt = T.twist[tb + m], nf = T.flip[fb + m], ns = T.slice[sb + m];
+        const a = T.p1t[nt * 495 + ns];
+        if (a > ntogo) continue;
+        const b = T.p1f[nf * 495 + ns];
+        const ab = a > b ? a : b;
+        if (ab > ntogo) continue;
+        const c = T.p1tf[nt * 2048 + nf];
+        const hh = ab > c ? ab : c;
+        if (hh > ntogo) continue;
+        tmpM[n] = m; tmpT[n] = nt; tmpF[n] = nf; tmpS[n] = ns; tmpH[n] = hh;
+        cnt[hh]++;
+        n++;
+      }
+      let off = 0;
+      const start = new Int32Array(24);
+      for (let hh = 0; hh < 24; hh++) { start[hh] = off; off += cnt[hh]; }
+      const cur = start.slice();
+      for (let k = 0; k < n; k++) {
+        const p = cur[tmpH[k]]++;
+        rChM[p] = tmpM[k]; rChT[p] = tmpT[k]; rChF[p] = tmpF[k]; rChS[p] = tmpS[k]; rChH[p] = tmpH[k];
+      }
+      rChN = n;
     }
-    if (h > togo) return;
-    for (const m of NEXT[last]) {
-      const nt = T.twist[t * 18 + m], nf = T.flip[f * 18 + m], ns = T.slice[s * 18 + m];
-      path[depth] = m;
-      phase1(depth + 1, togo - 1, nt, nf, ns, (m / 3) | 0, h1(nt, nf, ns));
-      if (stop) return;
+    while (sp >= 0) {
+      const depth = stDepth[sp], togo = stTogo[sp];
+      const t = stT[sp], f = stF[sp], s = stS[sp], last = stLast[sp], h = stH[sp];
+      if (togo === 0) {
+        if (h === 0 && (depth === 0 || !IS_P2[path[depth - 1]])) startPhase2(depth);
+        sp--;
+        if (stop) return;
+        continue;
+      }
+      if (h > togo) { sp--; continue; }
+      if (sp === 0) {
+        // Root frame: push its children in pre-sorted (low-h first) order.
+        if (rChI < rChN) {
+          const k = rChI++;
+          path[0] = rChM[k];
+          sp++;
+          stT[sp] = rChT[k]; stF[sp] = rChF[k]; stS[sp] = rChS[k]; stLast[sp] = (rChM[k] / 3) | 0;
+          stH[sp] = rChH[k]; stTogo[sp] = togo - 1; stI[sp] = 0; stDepth[sp] = 1;
+          p1n++;
+          if (++spent > nodes) { stop = true; return; }
+        } else {
+          sp--;
+          if (stop) return;
+        }
+        continue;
+      }
+      const tb = t * 18, fb = f * 18, sb = s * 18;
+      const ntogo = togo - 1;
+      const moves = NEXT[last];
+      let i = stI[sp];
+      let pushed = false;
+      while (i < moves.length) {
+        const m = moves[i++];
+        const nt = T.twist[tb + m], nf = T.flip[fb + m], ns = T.slice[sb + m];
+        const a = T.p1t[nt * 495 + ns];
+        if (a > ntogo) continue;
+        const b = T.p1f[nf * 495 + ns];
+        const ab = a > b ? a : b;
+        if (ab > ntogo) continue;
+        const c = T.p1tf[nt * 2048 + nf];
+        const hh = ab > c ? ab : c;
+        if (hh > ntogo) continue;
+        stI[sp] = i;
+        path[depth] = m;
+        sp++;
+        stT[sp] = nt; stF[sp] = nf; stS[sp] = ns; stLast[sp] = (m / 3) | 0;
+        stH[sp] = hh; stTogo[sp] = ntogo; stI[sp] = 0; stDepth[sp] = depth + 1;
+        p1n++;
+        if (++spent > nodes) { stop = true; return; }
+        pushed = true;
+        break;
+      }
+      if (!pushed) { sp--; if (stop) return; }
     }
   }
 
-  for (let d1 = 0; d1 < bestLen && !stop; d1++) phase1(0, d1, t0, f0, s0, 6, h1(t0, f0, s0));
+  for (let d1 = 0; d1 < bestLen && !stop; d1++) phase1(d1);
+  PROF.p1nodes += p1n;
   return { moves: best, nodes: Math.min(spent, nodes) };
 }

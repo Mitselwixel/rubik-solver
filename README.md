@@ -45,13 +45,13 @@ not a copy of the house baseline or any other solver):
 ## Practice score
 
 On the kit's practice set (scrambles of 16–18 moves, par 14–16), this
-scores **749,299** against the house baseline two-phase 1.0.0's
-**564,967** — solutions of 16, 17, 16, 19, 17, 19, 19, 19, 20, 17 moves,
+scores **775,553** against the house baseline two-phase 1.0.0's
+**564,967** — solutions of 16, 17, 16, 15, 17, 19, 19, 19, 20, 17 moves,
 all verified to solve their cubes (official `grade-local`, process
 driver: answered 10/10, passed, L1 regrade reproduced byte for byte).
-A set of ten takes about 47 seconds here, against the 60-second wall.
+A set of ten takes about 42 seconds here, against the 60-second wall.
 Rank-50 on the live practice leaderboard is 835,615, so this entry is
-still ~86k below the prize zone — entered at the owner's choice as a
+still ~60k below the prize zone — entered at the owner's choice as a
 free lottery ticket, not as a prize bet.
 
 ## Files

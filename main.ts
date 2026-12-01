@@ -15,13 +15,15 @@ import { join } from 'node:path';
 import { Cube, moveName, solveBest } from './solver.mjs';
 
 // Nodes per view (six views per cube: three axes, direct and inverse).
-// Calibrated on the practice set: with the (twist,flip) pruning table and
-// threaded h1 in solver.mjs, 12M/view scores 749,299 in ~46 s for a set
-// of ten on this machine, against the 60-second wall (15M buys nothing
-// more, same 749,299 in ~56 s — too close to the wall). Rank-50 on the
-// live practice leaderboard is 835,615, so this entry is still ~86k
-// below the prize zone -- see BUILD_LOG; do not submit as a prize bet.
-const NODES_PER_VIEW = 12_000_000;
+// Calibrated on the practice set: solver.mjs now orders the root frame's
+// children by h ascending (low-h first-move subtrees yield more phase-1
+// leaves per node) and counts only unpruned nodes toward the budget, so
+// 1.5M/view scores 775,553 in ~41 s for a set of ten on this machine,
+// against the 60-second wall (1M loses the i004 15-move solution, 2M
+// scores the same in ~54 s). Rank-50 on the live practice leaderboard
+// is 835,615, so this entry is still ~60k below the prize zone -- see
+// BUILD_LOG; do not submit as a prize bet.
+const NODES_PER_VIEW = 1_500_000;
 
 const I = process.env.MAKEFUN_INPUT_DIR ?? '/input';
 const O = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';

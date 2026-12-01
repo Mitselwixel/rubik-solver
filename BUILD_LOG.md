@@ -135,3 +135,46 @@ VM, Node 24):
 - Still ~86k below rank-50 (835,615): entered at the owner's choice
   as a free ticket, not as a prize bet. Bundle is optional for this
   competition, so the submit will be the no-bundle path.
+
+## Root h-ordering variant (2 Dec 2026, ~06:00 WIB, improvement cycle)
+
+The 05:25 WIB cycle run tried to beat 749,299. Findings first: every
+instance exhausts its full node budget (maxD1 12–13 per view; per-level
+node counts for i009: d1=11 2.4M, d1=12 33.9M, d1=13 35.2M cut off —
+completing level 13 needs ~3x nodes, so raw budget cannot do it), and
+all six views win somewhere, so views must stay. Dead ends measured on
+the practice set: S1 speedup variant (pre-check h in the parent, base
+offsets, local node counter, skip p1tf when max(p1t,p1f) already
+exceeds, Uint16 move tables) — same 749,299 at 2M/view in 68 s (its
+"nodes" count only unpruned nodes, so 2M/view S1 ≈ 10x the real work
+of 2M/view baseline, but no score gain at wall-fitting budgets);
+iterative phase-1 with an explicit stack (same search, no call per
+node) — byte-identical results to S1 at identical speed, so call
+overhead was never the bottleneck (table lookups are); 12 views x 6M
+— WORSE, 745,064 (i004 19->20). What worked: **order the root
+frame's children by h ascending** (counting sort, stable in NEXT
+order within equal h). Low-h first-move subtrees yield more phase-1
+leaves per node, so the same budget reaches more leaves — and i004
+dropped 19 -> 15. Phase 1 is now iterative (explicit stack) with the
+root's children pre-sorted; deeper frames keep NEXT order. Only the
+root is sorted, so the sort costs ~nothing.
+
+Verification (official grade-local, process driver, --worktree, this
+VM, Node 24), NODES_PER_VIEW 1.5M:
+- score **775,553** (per-instance 812500/822837/812500/896889/908651/
+  634349/634349/698615/712000/822837), answered 10/10, passed 1,
+  prize_eligible true, ranked true, size 38,755 bytes.
+- L1 regrade reproduced byte for byte (`"reproduced": true` in the
+  grade summary); two direct runs through main.ts also byte-identical.
+- Solutions 16, 17, 16, 15, 17, 19, 19, 19, 20, 17 (total 175,
+  mean 17.5); i004's 15-move solution is par+1 (par 14).
+- Direct run through main.ts: **42.0 s and 42.1 s** for the set,
+  under the 60 s wall (flag wall_budget_over_half only, informational).
+- Budget calibration: 1M/view loses the i004 15 (745,064); 1.5M,
+  1.75M and 2M all score 775,553, so 1.5M is kept for wall margin.
+  Evidence: ~/workspace/make-fun/work/verification-20261129/
+  rubik-grade-o1-15m.json (result) and rubik-scores-o1-15m.json.
+- Still ~60k below rank-50 (835,615): entered at the owner's choice
+  as a free ticket, not as a prize bet. The gain is mechanism-based
+  (more leaves per node budget), so it should help on the unseen
+  scored set too, though the size of the gain there is unknowable.
