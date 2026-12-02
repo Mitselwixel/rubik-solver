@@ -178,3 +178,61 @@ VM, Node 24), NODES_PER_VIEW 1.5M:
   as a free ticket, not as a prize bet. The gain is mechanism-based
   (more leaves per node budget), so it should help on the unseen
   scored set too, though the size of the gain there is unknowable.
+
+## Improvement cycle v3 (2 Dec 2026, ~14:00–15:30 WIB) — PASSES the 790,000 bar
+
+Target: local practice score >= 790,000 (one move shorter on any of
+i006/i007/i008/i009). Method: per-view/per-level profiling of the
+shipped solver (node counts, p1/p2 split, (d1, d2) of every best), then
+big-budget probes (up to 300M nodes, one view at a time) to learn which
+shorter solutions exist at all and at what node cost.
+
+Findings:
+- Every view exhausts its full node budget; the budget dies mid-way
+  through phase-1 level d1 = 13 (a full d1 = 13 costs ~5.4M nodes),
+  while d1 <= 12 is fully enumerated. The missing shorter solutions
+  live in the unreached part of d1 = 13 (they need d2 = 5-6 there).
+- Dead ends, all measured on the practice set: sorting phase-1 children
+  by h at depths 1-3 (score unchanged 775,553, wall up); sorting
+  phase-2 children by h2 (phase-2 nodes fall 5-7x but the score does
+  not move — phase 2 was never the bottleneck); a table-walk
+  startPhase2 with separate 18-move (ep, sp) tables (BROKEN: the ep
+  transition depends on the slice permutation and vice versa, so the
+  separate tables are wrong and the solutions do not solve — caught by
+  adding solution verification to the harness, abandoned).
+- What worked, 1: **cap the total length tried in phase 2 at 20**
+  (one-line change in startPhase2). Deep phase-2 searches (d2 = 10-14
+  at low d1) only ever produced 21-22-move answers that a higher d1
+  level then beat, while burning the budget that should reach d1 = 13
+  leaves. With the cap, v0 alone improved i006 20 -> 19. Cap 19 was
+  measured to be too tight: it zeroes i009, whose only answer is
+  20 moves. Cap 20 keeps every practice best.
+- What worked, 2: **uneven per-view budgets** [1.5M, 1.5M, 750k, 6M,
+  750k, 750k]. Probes proved i004 has NO 14-move solution at d1 <= 14
+  (search completed, 72M nodes, nothing found — stop chasing i004),
+  i006 has a 16 in view v3 (inverse identity, d1 = 13, d2 = 3) at
+  ~5.6M nodes and an 18 in v4 at ~2.5M, and neither i005 v1 nor i010
+  v4 has a <= 16 within 20M nodes. The 6M inverse-identity budget is
+  what reaches i006's 16; the other views' practice wins were all
+  found well inside 1.5M / 750k, so they were cut to fund it.
+- In-place (allocation-free) phase-2 leaf replay: correct
+  (byte-identical node counts) but no wall gain — the wall is the
+  phase-1 DFS itself (~0.5 us/node), not the replay. Not adopted.
+
+Verification (official grade-local, process driver, --worktree, this
+VM, Node 24), budgets [1.5M, 1.5M, 750k, 6M, 750k, 750k], cap 20:
+- score **793,368** (per-instance 812500/822837/812500/896889/908651/
+  812500/634349/698615/712000/822837), answered 10/10, passed 1,
+  L1 regrade reproduced byte for byte (deterministic), solutions
+  16, 17, 16, 15, 17, 16, 19, 19, 20, 17 (total 172, mean 17.2).
+- i006 19 -> 16 is the whole gain (+178,151 sum-points); i009 stays
+  20 (its 19 needs ~3.5M nodes in v0, unaffordable together with the
+  6M v3 inside the wall).
+- Direct run through main.ts: **49.6 s** for the set, under the 60 s
+  wall (margin ~10 s; the grader machine may be slower, so this is
+  the practical ceiling of this architecture — a full d1 = 13 in every
+  view would need ~3x the budget).
+- Still ~42k below rank-50 (835,615) on the practice leaderboard:
+  a free ticket with a better number, not a prize bet. The scored set
+  is drawn after the deadline, so the practice score is an estimate,
+  not a guarantee.

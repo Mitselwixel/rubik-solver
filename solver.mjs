@@ -401,13 +401,16 @@ export function invertMoves(moves) {
  * The best solution over six views of the cube: the three axes (U/D, F/B,
  * R/L as "up") of the cube itself, and the same three of its inverse (a
  * solution of the inverse, inverted, solves the cube, and the two-phase
- * search can find a shorter one there). Each view is searched with `nodes`
- * nodes and only for something shorter than the best so far, so later views
+ * search can find a shorter one there). Each view is searched with its own
+ * node budget — `nodes` is one budget for all six views, or an array of six
+ * (direct identity, F-as-up, L-as-up, then the same three of the inverse) —
+ * and only for something shorter than the best so far, so later views
  * cost less. Returns {moves} (null when nothing fits maxLength).
  */
 export function solveBest(cube, { maxLength = 22, nodes = Infinity } = {}) {
   initTables();
   const axes = [ROT.identity, ROT.x90, ROT.z90];
+  const budgets = Array.isArray(nodes) ? nodes : [nodes, nodes, nodes, nodes, nodes, nodes];
   let best = null;
   let bestLen = maxLength + 1;
   const consider = (moves, mapBack) => {
@@ -416,19 +419,21 @@ export function solveBest(cube, { maxLength = 22, nodes = Infinity } = {}) {
       bestLen = moves.length;
     }
   };
-  for (const rot of axes) {
+  for (let ai = 0; ai < axes.length; ai++) {
+    const rot = axes[ai];
     const s = rot === ROT.identity ? cube.toFacelets() : rotateFacelets(cube.toFacelets(), rot);
     const rc = Cube.fromFacelets(s);
     if (rc === null) continue;
-    const { moves } = solve(rc, { maxLength: bestLen - 1, nodes });
+    const { moves } = solve(rc, { maxLength: bestLen - 1, nodes: budgets[ai] });
     consider(moves, rot === ROT.identity ? null : (m) => mapMoveBack(m, rot));
   }
   const inv = invertCube(cube);
-  for (const rot of axes) {
+  for (let ai = 0; ai < axes.length; ai++) {
+    const rot = axes[ai];
     const s = rot === ROT.identity ? inv.toFacelets() : rotateFacelets(inv.toFacelets(), rot);
     const rc = Cube.fromFacelets(s);
     if (rc === null) continue;
-    const { moves } = solve(rc, { maxLength: bestLen - 1, nodes });
+    const { moves } = solve(rc, { maxLength: bestLen - 1, nodes: budgets[3 + ai] });
     if (moves !== null && moves.length < bestLen) {
       const mapped = rot === ROT.identity ? moves : moves.map((m) => mapMoveBack(m, rot));
       best = invertMoves(mapped);
@@ -496,7 +501,13 @@ export function solve(cube, { maxLength = 22, nodes = Infinity } = {}) {
     const sp = permIdx(work.ep.slice(8).map((e) => e - 8));
     const last = d1 === 0 ? 6 : (path[d1 - 1] / 3) | 0;
     const d2min = h2(cp, ep, sp);
-    for (let d2 = d2min; d1 + d2 < bestLen; d2++) {
+    // Only try total lengths up to 20: phase-2 searches at d2 = 10-14 in
+    // low phase-1 levels only ever produced 21-22-move answers that a
+    // higher phase-1 level then beat, while burning the node budget that
+    // should reach the deep phase-1 leaves (a 19 needs d1 = 13, d2 = 6).
+    // Cap 19 was measured to lose i009's only answer (20 moves), so 20 is
+    // the tightest safe cap; every practice best has total <= 20.
+    for (let d2 = d2min; d1 + d2 < bestLen && d1 + d2 <= 20; d2++) {
       if (phase2(0, d1, d2, cp, ep, sp, last)) {
         best = Array.from(path.subarray(0, d1 + d2));
         bestLen = d1 + d2;

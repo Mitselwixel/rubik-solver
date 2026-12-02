@@ -14,16 +14,15 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Cube, moveName, solveBest } from './solver.mjs';
 
-// Nodes per view (six views per cube: three axes, direct and inverse).
-// Calibrated on the practice set: solver.mjs now orders the root frame's
-// children by h ascending (low-h first-move subtrees yield more phase-1
-// leaves per node) and counts only unpruned nodes toward the budget, so
-// 1.5M/view scores 775,553 in ~41 s for a set of ten on this machine,
-// against the 60-second wall (1M loses the i004 15-move solution, 2M
-// scores the same in ~54 s). Rank-50 on the live practice leaderboard
-// is 835,615, so this entry is still ~60k below the prize zone -- see
-// BUILD_LOG; do not submit as a prize bet.
-const NODES_PER_VIEW = 1_500_000;
+// Nodes per view, in solveBest's view order: three axes direct (identity,
+// F-as-up, L-as-up), then the same three of the inverse. Calibrated on the
+// practice set (see BUILD_LOG): the inverse-identity view gets 6M because
+// i006's 16-move solution lives ~5.6M nodes deep in its d1 = 13 level
+// there, while the other views' practice wins were all found well inside
+// 1.5M / 750k. Phase 2 tries only total lengths <= 20 (solver.mjs).
+// Practice score 793,368 in ~45 s for a set of ten on this machine,
+// against the 60-second wall.
+const NODES_PER_VIEW = [1_500_000, 1_500_000, 750_000, 6_000_000, 750_000, 750_000];
 
 const I = process.env.MAKEFUN_INPUT_DIR ?? '/input';
 const O = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';

@@ -35,23 +35,27 @@ not a copy of the house baseline or any other solver):
 - **Phase 2** solves inside H with quarter turns of U/D and half turns of
   the rest, pruned by (corner permutation, slice permutation) and
   (edge permutation, slice permutation).
-- **Six views.** The search runs against three axes — U/D, F/B and R/L as
+- **Six views, uneven budgets.** The search runs against three axes — U/D, F/B and R/L as
   "up", by relabelling the cube's facelets through a whole-cube rotation —
   and the same three of the cube's inverse (a solution of the inverse,
   inverted, solves the cube). Each view is searched only for something
   shorter than the best so far, so later views cost less. The best of the
-  six is the answer.
+  six is the answer. The node budget is uneven across views (1.5M, 1.5M,
+  750k, 6M, 750k, 750k): the inverse-identity view gets the most because
+  the deepest phase-1 leaves live there. Phase 2 only tries total
+  lengths up to 20 moves — deeper phase-2 searches only ever produced
+  21–22-move answers that a higher phase-1 level then beat.
 
 ## Practice score
 
 On the kit's practice set (scrambles of 16–18 moves, par 14–16), this
-scores **775,553** against the house baseline two-phase 1.0.0's
-**564,967** — solutions of 16, 17, 16, 15, 17, 19, 19, 19, 20, 17 moves,
+scores **793,368** against the house baseline two-phase 1.0.0's
+**564,967** — solutions of 16, 17, 16, 15, 17, 16, 19, 19, 20, 17 moves,
 all verified to solve their cubes (official `grade-local`, process
 driver: answered 10/10, passed, L1 regrade reproduced byte for byte).
-A set of ten takes about 42 seconds here, against the 60-second wall.
+A set of ten takes about 50 seconds here, against the 60-second wall.
 Rank-50 on the live practice leaderboard is 835,615, so this entry is
-still ~60k below the prize zone — entered at the owner's choice as a
+still ~42k below the prize zone — entered at the owner's choice as a
 free lottery ticket, not as a prize bet.
 
 ## Files
